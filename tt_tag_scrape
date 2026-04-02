@@ -1,0 +1,121 @@
+// scrapes based on hashtag
+// eg: https://www.tiktok.com/tag/learnlanguages
+
+(async function () {
+  const BASE_SCROLL_DELAY = 1600;
+  const RANDOM_JITTER = 800;
+  const MAX_ROUNDS = 200;
+
+  function sleep(ms) {
+    return new Promise(r => setTimeout(r, ms));
+  }
+
+  function randomDelay() {
+    return BASE_SCROLL_DELAY + Math.floor(Math.random() * RANDOM_JITTER);
+  }
+
+  function getScrollContainer() {
+    const selectors = [
+      'main',
+      '#app',
+      'body'
+    ];
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      if (el && el.scrollHeight > el.clientHeight + 100) return el;
+    }
+    return document.scrollingElement || document.body;
+  }
+
+  async function autoScrollUntilDone(container) {
+    let lastHeight = 0;
+    let sameCount = 0;
+
+    for (let i = 0; i < MAX_ROUNDS; i++) {
+      const h = container.scrollHeight;
+      const offset = Math.floor(Math.random() * 200);
+      container.scrollTo(0, h - offset);
+      console.log('Scrolled round', i + 1, 'height:', h, 'offset:', offset);
+      await sleep(randomDelay());
+
+      const newHeight = container.scrollHeight;
+      if (newHeight === lastHeight) {
+        sameCount++;
+      } else {
+        sameCount = 0;
+        lastHeight = newHeight;
+      }
+      if (sameCount >= 3) {
+        console.log('No more new content detected, stopping scroll.');
+        break;
+      }
+    }
+  }
+
+  function getUsernames() {
+    const els = document.querySelectorAll(
+      '[data-e2e="challenge-item-username"],' +
+      ' a[href^="/@"] h4,' +
+      ' a[href^="/@"]'
+    );
+
+    const usernames = Array.from(els)
+      .map(el => (el.innerText || el.textContent || '').trim())
+      .filter(t => t.length)
+      .map(t => t.replace(/^@+/, '').split(/\s+/)[0]);
+
+    return Array.from(new Set(usernames));
+  }
+
+  console.clear();
+  const container = getScrollContainer();
+  console.log('Using scroll container:', container);
+
+  await autoScrollUntilDone(container);
+
+  const unique = getUsernames();
+  console.log('Found usernames:', unique);
+  console.log('Count:', unique.length);
+
+  if (!unique.length) {
+    console.warn('No usernames found. Scroll a bit manually and run again.');
+    return;
+  }
+
+  // 9‑column TSV format:
+  // Not Ready | handle | TikTok | url | "" | "" | Language Learning | "" | @handle
+  const rows = unique.map(handle => [
+    'Not Ready',
+    handle,
+    'TikTok',
+    `https://www.tiktok.com/@${handle}`,
+    '',
+    '',
+    'Language Learning',
+    '',
+    '@' + handle
+  ].join('\t'));
+
+  const text = rows.join('\n');
+
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.left = '10px';
+  ta.style.top = '10px';
+  ta.style.width = '420px';
+  ta.style.height = '240px';
+  ta.style.zIndex = 999999;
+  ta.style.background = '#050505';
+  ta.style.color = '#0f0';
+  ta.style.fontSize = '10px';
+  ta.style.border = '2px solid #0f0';
+  ta.style.padding = '6px';
+  ta.style.whiteSpace = 'pre';
+  ta.style.lineHeight = '1.2';
+  document.body.appendChild(ta);
+
+  ta.focus();
+  ta.select();
+  console.log('Press Ctrl/Cmd+C to copy, then paste into Google Sheets.');
+})();
